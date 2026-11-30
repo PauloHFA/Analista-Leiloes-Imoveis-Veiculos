@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Building2, FileSearch, LogOut, Scale, ShieldAlert } from "lucide-react";
+import { Building2, FileSearch, LogOut, Scale, Settings, ShieldAlert } from "lucide-react";
 import { clearAuthToken, LEGAL_DISCLAIMER } from "@/lib/api";
 
 export function LegalDisclaimerBanner() {
@@ -36,12 +36,13 @@ export function AppHeader({
   const navItems = [
     { href: "/dashboard", label: "Meus Lotes", icon: FileSearch },
     { href: "/caixa", label: "Imóveis Caixa", icon: Building2 },
+    { href: "/settings", label: "Workspace", icon: Settings },
   ];
 
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
       <LegalDisclaimerBanner />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+      <div className="no-print max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
         <div className="flex items-center gap-6">
           <Link href="/dashboard" className="flex items-center gap-2 font-semibold text-slate-900">
             <Scale className="h-5 w-5 text-indigo-600" />

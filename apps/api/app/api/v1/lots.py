@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
@@ -16,7 +16,7 @@ from app.core.storage import (
 from app.db.models import AnalysisRun, AuctionLot, AuditLog, Document
 from app.db.session import get_db
 from app.pipeline.authenticity import verify_auction_authenticity
-from app.pipeline.pdf_parser import parse_pdf_bytes
+from app.pipeline.pdf_parser import parse_pdf_bytes, run_ocr_on_low_text_pages
 
 router = APIRouter(prefix="/lots", tags=["lots"])
 
@@ -65,7 +65,7 @@ async def create_lot(
         auctioneer_registry=payload.auctioneer_registry.strip() if payload.auctioneer_registry else None,
         domain_trust_status=auth_check.status,
         domain_trust_details=auth_check.to_dict(),
-        collected_at=datetime.now(timezone.utc),
+        collected_at=datetime.now(UTC),
     )
     db.add(lot)
     await db.commit()
@@ -349,11 +349,13 @@ async def upload_document(
 
     try:
         parsed = parse_pdf_bytes(pdf_bytes)
+        if parsed.low_text_pages:
+            parsed = await run_ocr_on_low_text_pages(pdf_bytes, parsed)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=400, detail=f"Não foi possível ler o PDF: {exc}")
 
     sha = compute_sha256(pdf_bytes)
-    retention_until = datetime.now(timezone.utc) + timedelta(days=ctx.organization.data_retention_days)
+    retention_until = datetime.now(UTC) + timedelta(days=ctx.organization.data_retention_days)
 
     doc = Document(
         organization_id=ctx.organization.id,
@@ -396,6 +398,7 @@ async def upload_document(
         "filename": doc.filename,
         "sha256": doc.sha256,
         "page_count": doc.page_count,
+        "ocr_used": doc.ocr_used,
         "low_text_pages": doc.low_text_pages,
         "cnj_numbers_detected": parsed.cnj_numbers,
         "retention_until": doc.retention_until.isoformat() if doc.retention_until else None,

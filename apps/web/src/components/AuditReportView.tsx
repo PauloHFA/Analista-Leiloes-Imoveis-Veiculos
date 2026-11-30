@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertOctagon,
   AlertTriangle,
@@ -9,11 +9,12 @@ import {
   FileText,
   Gavel,
   HelpCircle,
+  Printer,
   Share2,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import { apiFetch, formatBRL, formatDateTimeBR } from "@/lib/api";
+import { API_URL, apiFetch, formatBRL, formatDateTimeBR, getAuthToken } from "@/lib/api";
 import type { FinancialScenarioDTO, FindingDTO, FullReportDTO } from "@/lib/types";
 
 const STATUS_STYLE: Record<string, { label: string; cls: string }> = {
@@ -61,13 +62,27 @@ export function AuditReportView({
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [anonymizeShare, setAnonymizeShare] = useState(true);
 
+  // Visualizador de página: texto verificado vs PDF original nativo
+  const [viewerMode, setViewerMode] = useState<"text" | "pdf">("text");
+  const [selectedDocId, setSelectedDocId] = useState<string>(report.documents[0]?.id || "");
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+
   const allPages = useMemo(() => {
-    const flattened: Array<{ globalPage: number; docName: string; text: string }> = [];
+    const flattened: Array<{
+      globalPage: number;
+      localPage: number;
+      docId: string;
+      docName: string;
+      text: string;
+    }> = [];
     let offset = 0;
     for (const doc of report.documents) {
       for (const p of doc.pages) {
         flattened.push({
           globalPage: offset + p.page_number,
+          localPage: p.page_number,
+          docId: doc.id,
           docName: doc.filename,
           text: p.text,
         });
@@ -86,6 +101,43 @@ export function AuditReportView({
     }
     return allPages[0];
   }, [allPages, selectedFinding]);
+
+  const activeDocId = currentPageObj?.docId || selectedDocId || report.documents[0]?.id || "";
+  const activePdfPage = currentPageObj?.localPage || 1;
+
+  useEffect(() => {
+    if (readOnly || viewerMode !== "pdf" || !activeDocId) return;
+    let cancelled = false;
+    let objectUrl: string | null = null;
+
+    async function fetchPrivatePdf() {
+      setPdfLoading(true);
+      try {
+        const token = getAuthToken();
+        const res = await fetch(
+          `${API_URL}/lots/${report.lot.id}/documents/${activeDocId}/file`,
+          {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          }
+        );
+        if (!res.ok) throw new Error("Falha ao carregar PDF privado.");
+        const blob = await res.blob();
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setPdfBlobUrl(objectUrl);
+      } catch {
+        if (!cancelled) setPdfBlobUrl(null);
+      } finally {
+        if (!cancelled) setPdfLoading(false);
+      }
+    }
+
+    fetchPrivatePdf();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [readOnly, viewerMode, activeDocId, report.lot.id]);
 
   function selectScenarioTab(name: string) {
     setActiveScenarioName(name);
@@ -187,8 +239,17 @@ export function AuditReportView({
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="no-print px-3 py-2 text-xs font-medium bg-white border border-slate-300 hover:bg-slate-50 rounded-lg flex items-center gap-1.5"
+              title="Exportar PDF ou imprimir relatório"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Exportar PDF
+            </button>
             {!readOnly && (
-              <div className="flex items-center gap-2">
+              <div className="no-print flex items-center gap-2">
                 <label className="text-xs text-slate-600 flex items-center gap-1">
                   <input
                     type="checkbox"
@@ -382,28 +443,76 @@ export function AuditReportView({
           </div>
         </div>
 
-        {/* Inspetor da Página Citada */}
-        <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col max-h-[760px]">
-          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        {/* Inspetor da Página Citada (Texto Verificado ou PDF Original Nativo) */}
+        <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col max-h-[760px] print-expand">
+          <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
               <FileText className="h-4 w-4 text-indigo-600" />
               <span>
                 {currentPageObj
-                  ? `${currentPageObj.docName} — Página ${currentPageObj.globalPage}`
+                  ? `${currentPageObj.docName} — Pág. ${currentPageObj.localPage}`
                   : "Visualizador de Citação"}
               </span>
             </div>
-            {selectedFinding?.page_number && (
-              <span className="text-[11px] bg-yellow-100 text-yellow-900 px-2 py-0.5 rounded font-medium">
-                Trecho destacado
-              </span>
+            {!readOnly && !report.anonymized_lgpd && report.documents.length > 0 && (
+              <div className="no-print flex items-center gap-1 bg-slate-200/70 p-0.5 rounded-md text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setViewerMode("text")}
+                  className={`px-2 py-0.5 rounded font-medium ${
+                    viewerMode === "text" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+                  }`}
+                >
+                  Texto Destacado
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewerMode("pdf")}
+                  className={`px-2 py-0.5 rounded font-medium ${
+                    viewerMode === "pdf" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+                  }`}
+                >
+                  PDF Original
+                </button>
+              </div>
             )}
           </div>
-          <div className="p-4 overflow-y-auto flex-1">
+          {!readOnly && viewerMode === "pdf" && report.documents.length > 1 && (
+            <div className="no-print px-4 py-2 border-b border-slate-100 bg-slate-50/50 text-xs flex items-center gap-2">
+              <span className="text-slate-500">Documento:</span>
+              <select
+                value={activeDocId}
+                onChange={(e) => setSelectedDocId(e.target.value)}
+                className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+              >
+                {report.documents.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    [{d.doc_type.toUpperCase()}] {d.filename}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="p-4 overflow-y-auto flex-1 print-expand">
             {report.anonymized_lgpd ? (
               <p className="text-xs text-slate-500">
-                Texto integral das páginas ocultado neste link compartilhado por proteção LGPD.
+                Texto integral das páginas e PDF original ocultados neste link compartilhado por proteção LGPD.
               </p>
+            ) : viewerMode === "pdf" && !readOnly ? (
+              pdfLoading ? (
+                <p className="text-xs text-slate-500">Carregando PDF privado...</p>
+              ) : pdfBlobUrl ? (
+                <iframe
+                  key={`${activeDocId}-${activePdfPage}`}
+                  src={`${pdfBlobUrl}#page=${activePdfPage}`}
+                  title="Visualizador nativo do PDF original"
+                  className="w-full h-[640px] border border-slate-200 rounded-lg"
+                />
+              ) : (
+                <p className="text-xs text-slate-500">
+                  Não foi possível renderizar o PDF nativo neste navegador. Use a aba &quot;Texto Destacado&quot;.
+                </p>
+              )
             ) : currentPageObj ? (
               renderHighlightedPageText(currentPageObj.text, selectedFinding?.quote_exact || null)
             ) : (

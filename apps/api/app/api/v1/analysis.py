@@ -2,18 +2,19 @@ from decimal import Decimal
 from typing import Any
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import LEGAL_DISCLAIMER
+from app.core.config import LEGAL_DISCLAIMER, get_settings
 from app.core.deps import (
     TenantContext,
     enforce_monthly_analysis_quota,
     get_current_tenant,
 )
 from app.core.security import create_share_token, decode_token, redact_pii_text
+from app.db import session as db_session_mod
 from app.db.models import (
     AnalysisRun,
     AuctionLot,
@@ -34,6 +35,7 @@ router = APIRouter(tags=["analysis"])
 class TriggerAnalysisRequest(BaseModel):
     override_bid_amount: Decimal | None = Field(default=None, ge=0)
     override_appraisal_value: Decimal | None = Field(default=None, ge=0)
+    async_mode: bool = False
 
 
 class ShareReportRequest(BaseModel):
@@ -99,6 +101,7 @@ async def _build_full_report_payload(
             "risk_score": run.risk_score,
             "risk_level": run.risk_level,
             "risk_breakdown": run.risk_breakdown or [],
+            "error_message": run.error_message,
             "telemetry": {
                 "input_tokens": run.total_input_tokens,
                 "output_tokens": run.total_output_tokens,
@@ -202,9 +205,56 @@ async def _build_full_report_payload(
     }
 
 
+async def _execute_analysis_background(
+    run_id: str,
+    lot_id: str,
+    user_id: str,
+    override_bid_amount: Decimal | None,
+    override_appraisal_value: Decimal | None,
+) -> None:
+    async with db_session_mod.AsyncSessionLocal() as bg_db:
+        run = await bg_db.get(AnalysisRun, run_id)
+        lot = await bg_db.get(AuctionLot, lot_id)
+        if not run or not lot:
+            return
+        try:
+            await execute_analysis_run(
+                bg_db,
+                run=run,
+                lot=lot,
+                user_id=user_id,
+                override_bid_amount=override_bid_amount,
+                override_appraisal_value=override_appraisal_value,
+            )
+        except Exception:  # noqa: BLE001
+            # Erro já gravado em run.status="failed" e run.error_message pelo orchestrator
+            return
+
+
+async def _try_enqueue_arq(run_id: str, lot_id: str, user_id: str) -> bool:
+    """Tenta enfileirar no worker ARQ (Redis). Se Redis estiver indisponível, retorna False."""
+    settings = get_settings()
+    if settings.app_env == "test":
+        return False
+    try:
+        from arq import create_pool
+        from arq.connections import RedisSettings
+
+        redis_settings = RedisSettings.from_dsn(settings.redis_url)
+        redis_settings.conn_timeout = 1
+        redis_settings.conn_retries = 0
+        pool = await create_pool(redis_settings)
+        await pool.enqueue_job("run_analysis_job", run_id, lot_id, user_id)
+        await pool.aclose()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 @router.post("/lots/{lot_id}/analyze", status_code=status.HTTP_201_CREATED)
 async def trigger_lot_analysis(
     lot_id: str,
+    background_tasks: BackgroundTasks,
     payload: TriggerAnalysisRequest | None = None,
     ctx: TenantContext = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
@@ -222,6 +272,26 @@ async def trigger_lot_analysis(
     if lot is None:
         raise HTTPException(status_code=404, detail="Lote não encontrado neste workspace.")
 
+    docs_count = len(
+        list(
+            (
+                await db.execute(
+                    select(Document.id).where(
+                        Document.lot_id == lot.id,
+                        Document.organization_id == ctx.organization.id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    )
+    if docs_count == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Nenhum PDF anexado ao lote. Envie ao menos o edital antes de analisar.",
+        )
+
     run = AnalysisRun(
         organization_id=ctx.organization.id,
         lot_id=lot.id,
@@ -232,6 +302,21 @@ async def trigger_lot_analysis(
     await db.refresh(run)
 
     req = payload or TriggerAnalysisRequest()
+    if req.async_mode:
+        enqueued = False
+        if req.override_bid_amount is None and req.override_appraisal_value is None:
+            enqueued = await _try_enqueue_arq(run.id, lot.id, ctx.user.id)
+        if not enqueued:
+            background_tasks.add_task(
+                _execute_analysis_background,
+                run.id,
+                lot.id,
+                ctx.user.id,
+                req.override_bid_amount,
+                req.override_appraisal_value,
+            )
+        return await _build_full_report_payload(db, run=run, lot=lot, anonymize_pii=False)
+
     try:
         await execute_analysis_run(
             db,

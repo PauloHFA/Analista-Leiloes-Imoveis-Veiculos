@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -91,7 +91,7 @@ async def enforce_monthly_analysis_quota(
     db: AsyncSession,
 ) -> tuple[int, int]:
     """Valida a cota mensal de análises da organização. Retorna (usadas, limite)."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
     count_stmt = select(func.count(AnalysisRun.id)).where(

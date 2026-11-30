@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -61,7 +61,7 @@ def resolve_datajud_alias(cnj_number: str) -> str | None:
 
 async def query_datajud_process(cnj_number: str) -> DataJudResult:
     """Consulta metadados públicos de um processo via API DataJud (CNJ)."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     alias = resolve_datajud_alias(cnj_number)
     digits = re.sub(r"\D", "", cnj_number)
     settings = get_settings()

@@ -6,8 +6,8 @@ Plataforma SaaS multi-tenant para análise **verificável** de editais e matríc
 
 ## Arquitetura do Monorepo
 
-- `apps/api/` — Backend Python (`FastAPI`, SQLAlchemy 2.0 async, Alembic, `PyMuPDF`, `rapidfuzz`, ARQ worker, clientes Gemini, OpenAI, DataJud e Coletor Caixa).
-- `apps/web/` — Frontend SaaS (`Next.js 15`, React, TypeScript, Tailwind CSS).
+- `apps/api/` — Backend Python (`FastAPI`, SQLAlchemy 2.0 async, Alembic com migration inicial, `PyMuPDF` + OCR via Gemini Vision para matrículas escaneadas, `rapidfuzz`, ARQ worker + execução assíncrona com polling, clientes Gemini, OpenAI, DataJud, Coletor Caixa e RBAC/LGPD `/org`).
+- `apps/web/` — Frontend SaaS (`Next.js 15`, React, TypeScript, Tailwind CSS) com Dashboard, Explorador Caixa (`/caixa`), Gestão de Lote e Exclusão LGPD (`/lots/[id]`), Relatório Auditável com Visualizador Nativo de PDF + Exportação/Impressão (`/analysis/[id]`), Link Compartilhável LGPD (`/shared/[token]`) e Configurações/Equipe RBAC (`/settings`).
 - `evals/` — Suite de benchmark manual (Golden Set de 20 leilões) para medição de precision/recall e custo real de tokens.
 - `infra/` — `docker-compose.yml` com PostgreSQL 16, Redis 7 e MinIO privado.
 - `docs/` — Documentação de implementação e arquitetura.

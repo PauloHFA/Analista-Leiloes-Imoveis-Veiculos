@@ -83,7 +83,7 @@ export default function CaixaExplorerPage() {
       const res = await apiFetch<{ lot_id: string }>(`/caixa/items/${itemId}/import-to-lot`, {
         method: "POST",
       });
-      setStatusMsg(`Imóvel importado para o seu workspace (lote ${res.lot_id.slice(0, 8)}). Anexe o edital/matrícula no Dashboard.`);
+      router.push(`/lots/${res.lot_id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao importar imóvel.");
     }

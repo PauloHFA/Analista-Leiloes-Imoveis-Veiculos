@@ -4,7 +4,7 @@ import csv
 import io
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 import httpx
@@ -190,7 +190,7 @@ async def sync_caixa_catalog_from_csv(
     """Sincroniza o catálogo Caixa para uma UF, preservando timestamp e marcando removidos."""
     uf_clean = uf.upper().strip()
     rows = parse_caixa_csv(csv_bytes, default_uf=uf_clean)
-    collected_at = datetime.now(timezone.utc)
+    collected_at = datetime.now(UTC)
 
     existing_stmt = select(CaixaCatalogItem).where(CaixaCatalogItem.uf == uf_clean)
     existing_items = {

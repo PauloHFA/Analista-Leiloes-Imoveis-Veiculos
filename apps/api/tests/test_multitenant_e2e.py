@@ -32,6 +32,7 @@ async def test_e2e_verifiable_pipeline_and_multitenant_isolation(tmp_path: Path,
     get_settings.cache_clear()
 
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
     from app.db import session as db_session_mod
     from app.db.session import Base
 

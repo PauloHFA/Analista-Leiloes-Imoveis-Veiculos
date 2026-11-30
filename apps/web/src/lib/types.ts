@@ -141,6 +141,7 @@ export interface FullReportDTO {
     risk_score: number | null;
     risk_level: string | null;
     risk_breakdown: Array<{ code: string; points: number; reason: string }>;
+    error_message?: string | null;
     telemetry: {
       input_tokens: number;
       output_tokens: number;

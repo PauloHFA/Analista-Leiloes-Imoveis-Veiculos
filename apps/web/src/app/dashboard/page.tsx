@@ -116,6 +116,7 @@ export default function DashboardPage() {
           body: JSON.stringify({
             override_bid_amount: bidOverride ? Number(bidOverride) : null,
             override_appraisal_value: appraisalOverride ? Number(appraisalOverride) : null,
+            async_mode: true,
           }),
         }
       );
@@ -451,7 +452,12 @@ export default function DashboardPage() {
                       title="Selecionar para comparar"
                     />
                     <div>
-                      <div className="font-medium text-sm text-slate-900">{lot.title}</div>
+                      <Link
+                        href={`/lots/${lot.id}`}
+                        className="font-medium text-sm text-slate-900 hover:text-indigo-700 hover:underline"
+                      >
+                        {lot.title}
+                      </Link>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                         <span>
                           {lot.city || "Cidade n/i"}
@@ -500,7 +506,13 @@ export default function DashboardPage() {
                         </Link>
                       </>
                     ) : (
-                      <span className="text-xs text-slate-400">Aguardando documentos/análise</span>
+                      <Link
+                        href={`/lots/${lot.id}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-indigo-700 px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
+                      >
+                        Gerenciar PDFs
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
                     )}
                   </div>
                 </div>

@@ -1,6 +1,6 @@
 """Orquestrador ponta a ponta do pipeline verificável de análise de leilões."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import select
@@ -331,7 +331,7 @@ async def execute_analysis_run(
         run.risk_level = level
         run.risk_breakdown = breakdown
         run.status = "completed"
-        run.completed_at = datetime.now(timezone.utc)
+        run.completed_at = datetime.now(UTC)
 
         db.add(
             AuditLog(
@@ -356,6 +356,6 @@ async def execute_analysis_run(
     except Exception as exc:  # noqa: BLE001
         run.status = "failed"
         run.error_message = str(exc)
-        run.completed_at = datetime.now(timezone.utc)
+        run.completed_at = datetime.now(UTC)
         await db.commit()
         raise
