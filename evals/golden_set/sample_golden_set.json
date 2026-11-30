@@ -1,0 +1,45 @@
+{
+  "description": "Template do Golden Set para validação manual de 20 leilões (Seção 8 do plano). Substitua/expanda com 20 editais reais da Caixa rotulados à mão.",
+  "cases": [
+    {
+      "id": "exemplo-caixa-01",
+      "title": "Apartamento SP - Alienação Fiduciária (Ocupado, Condomínio ao Arrematante)",
+      "pages": [
+        {
+          "page_number": 1,
+          "text": "EDITAL DE LEILÃO PÚBLICO Nº 001/2026 - CAIXA ECONÔMICA FEDERAL. Alienação fiduciária regida pela Lei nº 9.514/97. Cláusula 3.1: O imóvel encontra-se ocupado por terceiros, correndo por conta exclusiva do arrematante todas as providências e despesas judiciais de desocupação. Cláusula 5.2: Eventuais débitos de condomínio e IPTU em atraso serão de inteira responsabilidade do arrematante."
+        },
+        {
+          "page_number": 2,
+          "text": "Cláusula 8.1: Comissão do leiloeiro de 5% sobre o valor da arrematação. Cláusula 9.4: Não admite financiamento habitacional nem permite uso de FGTS. Processo relacionado nº 1004521-88.2024.8.26.0100."
+        }
+      ],
+      "expected": {
+        "occupation_status": "ocupado",
+        "condo_debt_responsibility": "arrematante",
+        "iptu_debt_responsibility": "arrematante",
+        "auction_modality": "alienacao_fiduciaria_9514",
+        "financing_allowed": "nao",
+        "fgts_allowed": "nao",
+        "auctioneer_commission_pct": "5"
+      }
+    },
+    {
+      "id": "exemplo-caixa-02",
+      "title": "Casa Campinas - Desocupada, Financiamento e FGTS Permitidos",
+      "pages": [
+        {
+          "page_number": 1,
+          "text": "EDITAL CAIXA - VENDA ONLINE. Item 2.1: Imóvel desocupado, pronto para imissão imediata na posse. Item 4.3: Débitos de IPTU quitados pela Caixa até a data da venda. Condomínio limitado a 10% do valor de avaliação arcado pela Caixa no excedente. Item 6.1: Admite financiamento habitacional e permite utilização do FGTS conforme regras vigentes."
+        }
+      ],
+      "expected": {
+        "occupation_status": "desocupado",
+        "condo_debt_responsibility": "vendedor_ou_limitado",
+        "iptu_debt_responsibility": "vendedor_ou_subrogado",
+        "financing_allowed": "sim",
+        "fgts_allowed": "sim"
+      }
+    }
+  ]
+}
